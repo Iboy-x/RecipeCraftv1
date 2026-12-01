@@ -17,6 +17,7 @@ recipes = {
     "M03": "omelette.txt"
 }
 
+
 recipe_names = {
     "D01": "Brownies",
     "D02": "Chocolate Chip Cookies",
@@ -27,6 +28,10 @@ recipe_names = {
     "M02": "Vegetable Pasta",
     "M03": "Omelette"
 }
+
+
+# Minimum percentage required to display a recipe
+MATCH_THRESHOLD = 25
 
 
 # -------------------- INGREDIENT EXTRACTION --------------------
@@ -243,15 +248,143 @@ def get_user_ingredients():
 
     user_ingredients = []
 
-    print("\nEnter 5 ingredients you currently have.")
+    print("\nEnter up to 5 ingredients you currently have.")
+    print("Leave an entry empty if you do not need all 5.")
 
-    for i in range(5):
+    while len(user_ingredients) == 0:
 
-        ingredient = input("Ingredient " + str(i + 1) + ": ")
+        for i in range(5):
 
-        user_ingredients.append(ingredient.lower().strip())
+            ingredient = input(
+                "Ingredient " + str(i + 1) + ": "
+            )
+
+            ingredient = ingredient.lower().strip()
+
+            if ingredient != "":
+                user_ingredients.append(ingredient)
+
+        if len(user_ingredients) == 0:
+
+            print("\nYou must enter at least one ingredient.")
+            print("Please try again.\n")
 
     return user_ingredients
+
+
+# -------------------- CLEAN INGREDIENT NAMES --------------------
+
+def clean_ingredient_name(ingredient):
+
+    measurement_words = [
+        "cup", "cups",
+        "tablespoon", "tablespoons",
+        "teaspoon", "teaspoons",
+        "tbsp", "tsp",
+        "gram", "grams",
+        "kg", "ml",
+        "litre", "litres",
+        "slice", "slices",
+        "clove", "cloves"
+    ]
+
+    ingredient_words = []
+
+    for item in ingredient:
+
+        word = str(item).lower()
+
+        # Remove quantities, including fractions
+
+        if word.replace("/", "").replace(".", "").isdigit():
+            continue
+
+        # Remove measurement units
+
+        if word in measurement_words:
+            continue
+
+        ingredient_words.append(word)
+
+    return " ".join(ingredient_words)
+
+
+# -------------------- NORMALIZE INGREDIENT WORDS --------------------
+
+def normalize_word(word):
+
+    if word.endswith("ies") and len(word) > 4:
+
+        return word[:-3] + "y"
+
+    elif word.endswith("oes") and len(word) > 4:
+
+        return word[:-2]
+
+    elif word.endswith("s") and not word.endswith("ss") and len(word) > 3:
+
+        return word[:-1]
+
+    return word
+
+
+# -------------------- RECURSIVE INGREDIENT CHECK --------------------
+
+def check_ingredients(recipe_ingredients, user_ingredients, index=0):
+
+    # BASE CASE
+
+    if index == len(recipe_ingredients):
+
+        return [], []
+
+    ingredient = recipe_ingredients[index]
+
+    # Remove quantities and measurement units
+
+    ingredient_name = clean_ingredient_name(ingredient)
+
+    found = False
+
+    # Check whether the user has this ingredient
+
+    for user_ingredient in user_ingredients:
+
+        user_words = [
+            normalize_word(word)
+            for word in user_ingredient.split()
+        ]
+
+        recipe_words = [
+            normalize_word(word)
+            for word in ingredient_name.split()
+        ]
+
+        # Match complete ingredient phrases or individual words
+
+        if user_words == recipe_words:
+
+            found = True
+            break
+
+        elif len(user_words) == 1 and user_words[0] in recipe_words:
+
+            found = True
+            break
+
+    # RECURSIVE CALL
+
+    matched, missing = check_ingredients(recipe_ingredients,user_ingredients,index + 1 )
+
+    if found:
+
+        matched.append(ingredient_name)
+
+    else:
+
+        missing.append(ingredient_name)
+
+    return matched, missing
 
 
 # -------------------- RECOMMEND RECIPES --------------------
@@ -264,40 +397,27 @@ def recommend_recipes(user_ingredients):
 
         recipe_ingredients = extract_ingredients(recipes[code])
 
-        matched = []
-        missing = []
-
-        for ingredient in recipe_ingredients:
-
-            ingredient_name = " ".join(
-                str(item) for item in ingredient
-            ).lower()
-
-            found = False
-
-            for user_ingredient in user_ingredients:
-
-                if user_ingredient in ingredient_name:
-
-                    found = True
-                    break
-
-            if found:
-                matched.append(ingredient_name)
-
-            else:
-                missing.append(ingredient_name)
+        matched, missing = check_ingredients(
+            recipe_ingredients,
+            user_ingredients
+        )
 
         total = len(recipe_ingredients)
 
-        match_percentage = (len(matched) / total) * 100
+        if total > 0:
 
-        recommendations.append([
-            code,
-            matched,
-            missing,
-            match_percentage
-        ])
+            match_percentage = (len(matched) / total) * 100
+
+            # Only include recipes meeting the threshold
+
+            if match_percentage >= MATCH_THRESHOLD:
+
+                recommendations.append([
+                    code,
+                    matched,
+                    missing,
+                    match_percentage
+                ])
 
     # Sort recipes by highest matching percentage
 
@@ -322,6 +442,18 @@ def display_recommendations(recommendations):
 
     print("\n========== RECOMMENDED RECIPES ==========")
 
+    if len(recommendations) == 0:
+
+        print(
+            "No recipes matched the minimum",
+            MATCH_THRESHOLD,
+            "% requirement."
+        )
+
+        print("Try entering some different ingredients.")
+
+        return
+
     for recipe in recommendations:
 
         code = recipe[0]
@@ -332,6 +464,11 @@ def display_recommendations(recommendations):
         print("\n" + recipe_names[code] + " [" + code + "]")
 
         print("Match:", round(percentage, 2), "%")
+
+        print("Matching ingredients:")
+
+        for ingredient in matched:
+            print("-", ingredient)
 
         if len(missing) == 0:
 
@@ -383,7 +520,7 @@ def cook_recipe(food_code):
 
 print("\n========================================")
 print("             RECIPECRAFT")
-print("       YOUR PERSONAL RECIPE ASSISTANT")
+print("       YOUR PERSONAL RECIPE ASSISTANT :P ")
 print("========================================")
 
 print("\nWhat would you like to do?")
@@ -393,6 +530,7 @@ print("2. Find recipes using my ingredients")
 
 choice = input("\nEnter your choice: ")
 
+
 if choice == "1":
 
     display_all_recipes()
@@ -400,10 +538,13 @@ if choice == "1":
     food_code = input("\nEnter the recipe code you want: ").upper()
 
     if food_code in recipes:
+
         cook_recipe(food_code)
 
     else:
+
         print("Invalid recipe code.")
+
 
 elif choice == "2":
 
@@ -413,13 +554,28 @@ elif choice == "2":
 
     display_recommendations(recommendations)
 
-    food_code = input("\nEnter the recipe code you want to cook: ").upper()
+    # Only ask for a recipe if recommendations exist
 
-    if food_code in recipes:
-        cook_recipe(food_code)
+    if len(recommendations) > 0:
 
-    else:
-        print("Invalid recipe code.")
+        food_code = input(
+            "\nEnter the recipe code you want to cook: "
+        ).upper()
+
+        # Check whether the selected recipe was recommended
+
+        recommended_codes = []
+
+        for recipe in recommendations:
+            recommended_codes.append(recipe[0])
+
+        if food_code in recommended_codes:
+
+            cook_recipe(food_code)
+
+        else:
+
+            print("Invalid choice. Please select a recommended recipe.")
 
 else:
 
