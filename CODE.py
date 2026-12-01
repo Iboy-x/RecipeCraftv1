@@ -1,26 +1,32 @@
 
-# -------------------- RECIPE SELECTION --------------------
+# ==========================================================
+#                       RECIPECRAFT
+# ==========================================================
 
-print("What do you crave right now?")
 
-print(
-    "Brownies [D01]",
-    "Chocolate Chip Cookies [D02]",
-    "Gulab Jamun [D03]",
-    "Chicken Biryani [M01]",
-    sep="\n"
-)
-
-food_code = input("Type the recipe code and let's get cookin'! ")
+# -------------------- RECIPE DATABASE --------------------
 
 recipes = {
     "D01": "brownies.txt",
     "D02": "chocolate_chip_cookies.txt",
     "D03": "gulab_jamun.txt",
-    "M01": "chicken_biryani.txt"
+    "M01": "chicken_biryani.txt",
+    "D04": "pancakes.txt",
+    "D05": "french_toast.txt",
+    "M02": "vegetable_pasta.txt",
+    "M03": "omelette.txt"
 }
 
-servings = int(input("How many people are you cooking for? "))
+recipe_names = {
+    "D01": "Brownies",
+    "D02": "Chocolate Chip Cookies",
+    "D03": "Gulab Jamun",
+    "M01": "Chicken Biryani",
+    "D04": "Pancakes",
+    "D05": "French Toast",
+    "M02": "Vegetable Pasta",
+    "M03": "Omelette"
+}
 
 
 # -------------------- INGREDIENT EXTRACTION --------------------
@@ -46,9 +52,10 @@ def extract_ingredients(filename):
             if inside_ingredients and line:
                 ingredients.append(line.split())
 
-    # Convert numerical quantities from strings to integers
+    # Convert numerical quantities into integers
 
     for ingredient in ingredients:
+
         for i in range(len(ingredient)):
 
             if ingredient[i].isdigit():
@@ -79,30 +86,29 @@ def display_recipe(filename, ingredients, servings):
 
     with open(filename, "r") as file:
 
-        display_recipe_text = True
+        inside_ingredients = False
 
         for line in file:
 
-            if display_recipe_text:
+            if "serving size:" in line.lower():
 
-                if "serving size:" in line:
-                    print("Serving size:", servings)
+                print("Serving size:", servings)
 
-                elif "Ingredients:" in line:
+            elif "Ingredients:" in line:
 
-                    print(line, end="")
+                print(line, end="")
+                inside_ingredients = True
 
-                    for ingredient in ingredients:
-                        print(*ingredient)
+                for ingredient in ingredients:
+                    print(*ingredient)
 
-                    display_recipe_text = False
+            elif "----------" in line:
 
-                else:
-                    print(line, end="")
+                inside_ingredients = False
+                print(line, end="")
 
-            elif "Instructions:" in line:
+            elif not inside_ingredients:
 
-                display_recipe_text = True
                 print(line, end="")
 
 
@@ -150,7 +156,7 @@ substitutes = {
 }
 
 
-# -------------------- SELECT DIETARY RESTRICTIONS --------------------
+# -------------------- GET DIETARY RESTRICTIONS --------------------
 
 def get_dietary_restrictions():
 
@@ -186,24 +192,23 @@ def get_dietary_restrictions():
     return selected_restrictions
 
 
-# -------------------- CHECK INGREDIENTS AND SUGGEST SUBSTITUTES --------------------
+# -------------------- SUGGEST SUBSTITUTES --------------------
 
 def suggest_substitutes(ingredients, selected_restrictions):
 
-    conflicts = []
     suggested_substitutes = []
 
     for ingredient in ingredients:
 
-        ingredient_name = " ".join(str(item) for item in ingredient).lower()
+        ingredient_name = " ".join(
+            str(item) for item in ingredient
+        ).lower()
 
         for restriction in selected_restrictions:
 
             for keyword in dietary_keywords[restriction]:
 
                 if keyword in ingredient_name:
-
-                    conflicts.append(ingredient_name)
 
                     suggested_substitutes.append([
                         ingredient_name,
@@ -214,32 +219,211 @@ def suggest_substitutes(ingredients, selected_restrictions):
 
     print("\nDietary Restriction Results:")
 
-    if len(conflicts) == 0:
+    if len(suggested_substitutes) == 0:
 
-        print("No matching ingredients found. Safe to cook!")
+        print("No matching ingredients found.")
 
     else:
 
-        print("The following ingredients need to be substituted:")
+        print("The following ingredients need attention:")
 
         for original, replacement in suggested_substitutes:
 
-            print(
-                "- " + original +
-                " --> Replace with: " + replacement
-            )
+            print("- " + original + " --> Replace with: " + replacement)
 
 
-# -------------------- MAIN PROGRAM --------------------
+# ==========================================================
+#              NEW INGREDIENT RECOMMENDATION SYSTEM
+# ==========================================================
 
-ingredients = extract_ingredients(recipes[food_code])
 
-ingredients = multiply_ingredients(ingredients, servings)
+# -------------------- GET USER INGREDIENTS --------------------
 
-print("\n-------------------- YOUR RECIPE --------------------\n")
+def get_user_ingredients():
 
-display_recipe(recipes[food_code], ingredients, servings)
+    user_ingredients = []
 
-selected_restrictions = get_dietary_restrictions()
+    print("\nEnter 5 ingredients you currently have.")
 
-suggest_substitutes(ingredients, selected_restrictions)
+    for i in range(5):
+
+        ingredient = input("Ingredient " + str(i + 1) + ": ")
+
+        user_ingredients.append(ingredient.lower().strip())
+
+    return user_ingredients
+
+
+# -------------------- RECOMMEND RECIPES --------------------
+
+def recommend_recipes(user_ingredients):
+
+    recommendations = []
+
+    for code in recipes:
+
+        recipe_ingredients = extract_ingredients(recipes[code])
+
+        matched = []
+        missing = []
+
+        for ingredient in recipe_ingredients:
+
+            ingredient_name = " ".join(
+                str(item) for item in ingredient
+            ).lower()
+
+            found = False
+
+            for user_ingredient in user_ingredients:
+
+                if user_ingredient in ingredient_name:
+
+                    found = True
+                    break
+
+            if found:
+                matched.append(ingredient_name)
+
+            else:
+                missing.append(ingredient_name)
+
+        total = len(recipe_ingredients)
+
+        match_percentage = (len(matched) / total) * 100
+
+        recommendations.append([
+            code,
+            matched,
+            missing,
+            match_percentage
+        ])
+
+    # Sort recipes by highest matching percentage
+
+    for i in range(len(recommendations)):
+
+        for j in range(i + 1, len(recommendations)):
+
+            if recommendations[j][3] > recommendations[i][3]:
+
+                temp = recommendations[i]
+
+                recommendations[i] = recommendations[j]
+
+                recommendations[j] = temp
+
+    return recommendations
+
+
+# -------------------- DISPLAY RECOMMENDATIONS --------------------
+
+def display_recommendations(recommendations):
+
+    print("\n========== RECOMMENDED RECIPES ==========")
+
+    for recipe in recommendations:
+
+        code = recipe[0]
+        matched = recipe[1]
+        missing = recipe[2]
+        percentage = recipe[3]
+
+        print("\n" + recipe_names[code] + " [" + code + "]")
+
+        print("Match:", round(percentage, 2), "%")
+
+        if len(missing) == 0:
+
+            print("You have all the required ingredients!")
+
+        else:
+
+            print("Missing ingredients:")
+
+            for ingredient in missing:
+                print("-", ingredient)
+
+
+# -------------------- DISPLAY ALL RECIPES --------------------
+
+def display_all_recipes():
+
+    print("\n========== AVAILABLE RECIPES ==========")
+
+    for code in recipes:
+
+        print(recipe_names[code] + " [" + code + "]")
+
+
+# ==========================================================
+#                   COOKING FUNCTION
+# ==========================================================
+
+def cook_recipe(food_code):
+
+    servings = int(input("\nHow many people are you cooking for? "))
+
+    ingredients = extract_ingredients(recipes[food_code])
+
+    ingredients = multiply_ingredients(ingredients, servings)
+
+    print("\n========== YOUR RECIPE ==========\n")
+
+    display_recipe(recipes[food_code], ingredients, servings)
+
+    selected_restrictions = get_dietary_restrictions()
+
+    suggest_substitutes(ingredients, selected_restrictions)
+
+
+# ==========================================================
+#                     MAIN PROGRAM
+# ==========================================================
+
+print("\n========================================")
+print("             RECIPECRAFT")
+print("       YOUR PERSONAL RECIPE ASSISTANT")
+print("========================================")
+
+print("\nWhat would you like to do?")
+
+print("1. Browse all available recipes")
+print("2. Find recipes using my ingredients")
+
+choice = input("\nEnter your choice: ")
+
+if choice == "1":
+
+    display_all_recipes()
+
+    food_code = input("\nEnter the recipe code you want: ").upper()
+
+    if food_code in recipes:
+        cook_recipe(food_code)
+
+    else:
+        print("Invalid recipe code.")
+
+elif choice == "2":
+
+    user_ingredients = get_user_ingredients()
+
+    recommendations = recommend_recipes(user_ingredients)
+
+    display_recommendations(recommendations)
+
+    food_code = input("\nEnter the recipe code you want to cook: ").upper()
+
+    if food_code in recipes:
+        cook_recipe(food_code)
+
+    else:
+        print("Invalid recipe code.")
+
+else:
+
+    print("Invalid choice. Please restart RecipeCraft.")
+
+
+print("\nThank you for using RecipeCraft!")
